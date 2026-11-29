@@ -21,6 +21,8 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+from ai_sandbox import render_ai_sandbox
+
 st.set_page_config(
     page_title="桩尽其用 · 价格与车位治理",
     page_icon=":material/ev_station:",
@@ -2255,6 +2257,10 @@ def page_feedback() -> None:
         st.caption("反馈已写入本地 SQLite；刷新页面不会丢失。")
 
 
+def page_ai() -> None:
+    render_ai_sandbox()
+
+
 def main() -> None:
     st.html(GLASS_CSS)
     st.html(
@@ -2315,6 +2321,7 @@ def main() -> None:
         st.Page(page_station_bill, title="站点账单", icon=":material/receipt_long:"),
         st.Page(page_sandbox, title="治理沙盘", icon=":material/tune:"),
         st.Page(page_feedback, title="反馈中心", icon=":material/forum:"),
+        st.Page(page_ai, title="AI 助手", icon=":material/smart_toy:"),
     ]
     nav = st.navigation(pages, position="sidebar")
     nav.run()
