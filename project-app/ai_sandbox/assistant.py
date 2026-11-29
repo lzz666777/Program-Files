@@ -74,6 +74,11 @@ def _demo_answer(df: pd.DataFrame, station: str, question: str) -> str:
             "当前可以先在“反馈中心”查看结构化反馈，再回到这里提问。"
         )
 
+    if any(k in question for k in ("选中站点", "当前站点")) and (
+        not station or station == "全部站点"
+    ):
+        return "请先在“分析范围”里选择一个具体站点，我再解释它的价格、账单和全成本。"
+
     if station and station != "全部站点":
         row = _station_row(df, station)
         if row is None:
