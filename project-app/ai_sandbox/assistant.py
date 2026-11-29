@@ -24,6 +24,61 @@ DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-chat"
 
 
+def _inject_layout_css() -> None:
+    """把 Streamlit 的底部聊天框固定到右侧玻璃面板内部。
+
+    主程序的 stMainBlockContainer 是 fixed 的右侧面板；st.chat_input 默认
+    挂在页面底部的 stBottom 上，宽度会横跨整个视口。这里只约束 AI 页面的
+    聊天框，不影响其他页面。
+    """
+    st.html(
+        """
+        <style>
+        [data-testid="stBottom"] {
+          position: fixed !important;
+          left: auto !important;
+          right: 22px !important;
+          bottom: 18px !important;
+          width: min(720px, calc(100vw - 340px)) !important;
+          max-width: none !important;
+          padding: 0 !important;
+          background: transparent !important;
+          z-index: 4 !important;
+        }
+        [data-testid="stBottomBlockContainer"] {
+          width: 100% !important;
+          max-width: 100% !important;
+          padding: 0 22px 14px !important;
+          background: transparent !important;
+        }
+        [data-testid="stChatInput"] {
+          width: 100% !important;
+          max-width: 100% !important;
+        }
+        [data-testid="stMainBlockContainer"]:has([data-testid="stChatInput"]) {
+          padding-bottom: 100px !important;
+        }
+        body.hide-right [data-testid="stBottom"],
+        body.panels-collapsed:not(.show-right) [data-testid="stBottom"] {
+          opacity: 0 !important;
+          pointer-events: none !important;
+        }
+        @media (max-width: 900px) {
+          [data-testid="stBottom"] {
+            left: 12px !important;
+            right: 12px !important;
+            bottom: 12px !important;
+            width: auto !important;
+          }
+          [data-testid="stBottomBlockContainer"] {
+            padding: 0 16px 12px !important;
+          }
+        }
+        </style>
+        """
+    )
+
+
 def _secret_ai() -> dict:
     try:
         cfg = st.secrets["ai"]
@@ -171,6 +226,7 @@ def _answer(df: pd.DataFrame, station: str, question: str, config: AIConfig) -> 
 
 
 def render_ai_sandbox() -> None:
+    _inject_layout_css()
     st.title("AI 助手沙盒")
     st.caption("只读数据分析：解释账单、推荐站点、说明指标口径；不改数据库、不编造数据。")
 
@@ -203,7 +259,6 @@ def render_ai_sandbox() -> None:
                 value=secret.get("model", DEFAULT_MODEL),
                 key="ai_sandbox_model_input",
             )
-        st.caption("DeepSeek 示例：base_url=https://api.deepseek.com，model=deepseek-chat。")
 
     api_key = _pick_api_key(secret)
     base_url = str(st.session_state.get("ai_sandbox_base_url_input", secret.get("base_url", DEFAULT_BASE_URL)) or DEFAULT_BASE_URL)
@@ -253,7 +308,7 @@ def render_ai_sandbox() -> None:
             st.session_state.ai_sandbox_pending = prompt
             st.rerun()
 
-    question = st.chat_input("问一个关于站点、价格、等待或指标的问题")
+    question = st.chat_input("请输入你的问题")
     if question:
         _answer(df, station, question, config)
         st.rerun()
