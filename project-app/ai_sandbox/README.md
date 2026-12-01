@@ -4,25 +4,54 @@
 
 ```python
 from ai_sandbox import render_ai_sandbox
-```
 
-页面入口：
-
-```python
 def page_ai():
     render_ai_sandbox()
 ```
+
+## 页面来源
+
+页面以 `AI对话网页[流式].py` 为交互基础，保留：
+
+- “真假大肥鱼”标题和 logo；
+- 大肥鱼个性设置；
+- OpenAI SDK 流式输出；
+- 聊天气泡。
+
+同时做了项目化改造：
+
+- 增加站点数据上下文；
+- 模型配置优先读 Streamlit Secrets；
+- 输入框放在右侧玻璃面板内部，不再使用全局 `st.chat_input`；
+- 没有 API Key 时进入演示模式，不崩溃。
 
 ## 文件结构
 
 ```text
 ai_sandbox/
 ├── __init__.py      对外只暴露 render_ai_sandbox
-├── assistant.py     Streamlit 页面、聊天状态、配置
-├── client.py        OpenAI 兼容 /chat/completions 客户端
+├── assistant.py     页面、聊天记录、流式输出、模型配置
 ├── context.py       把站点数据整理成模型上下文
-├── prompts.py       系统提示词与示例问题
+├── prompts.py       项目系统提示词与示例问题
+├── client.py        旧的 urllib 非流式客户端（保留作参考）
+├── assets/
+│   └── 大肥鱼.png   页面 logo
 └── README.md
+```
+
+## 依赖
+
+主项目 `requirements.txt` 需要：
+
+```text
+openai>=1.0
+```
+
+`assistant.py` 使用：
+
+```python
+from openai import OpenAI
+client = OpenAI(api_key=..., base_url=...)
 ```
 
 ## 配置
@@ -47,8 +76,6 @@ model = "qwen-plus"
 
 ### 方式二：页面里的“模型配置”
 
-在 AI 助手页面的“模型配置”里临时填写 API Key、Base URL、模型名。
-
 - 只保存在当前浏览器会话；
 - 不写入文件；
 - 刷新后清空；
@@ -60,24 +87,12 @@ model = "qwen-plus"
 - 没有 API Key 时自动进入演示模式；
 - 演示模式只做确定性计算和解释，不编造数据；
 - 模型回答必须基于 `context.py` 提供的站点数据；
-- 不具备联网、抓取、执行 SQL 的能力。
+- 不联网、不抓取、不执行 SQL。
 
-## 扩展建议
+## 修改入口
 
-1. **账单解释**：在 `assistant.py` 增加专门的 prompt，把电费/服务费/停车费分项传入。
-2. **反馈总结**：在 `context.py` 增加反馈数据读取；反馈量大时再接 Supabase。
-3. **工具调用**：在 `assistant.py` 里先做 Python 筛选/计算，再把结果交给模型解释；不要让模型直接算数。
-4. **流式输出**：`client.py` 目前是非流式；要流式可增加 SSE 解析。
-5. **数据导入**：建议单独做 `data_import` 模块，不要和 AI 聊天混在一起。
-
-## 独立调试
-
-主程序运行时，Streamlit 会自动把 `C:\电脑应用\Python\Program files` 加入模块路径，所以：
-
-```python
-from ai_sandbox import render_ai_sandbox
-```
-
-可以直接使用。
-
-如果以后把包移动到别处，需要保证包目录在 Python 路径中，或把 `ai_sandbox` 复制到项目根目录。
+- 改页面、聊天逻辑、提示词：`assistant.py`
+- 改传入模型的字段：`context.py`
+- 改项目系统规则：`prompts.py`
+- 换模型/加流式细节：`assistant.py` 里的 `OpenAI` 调用
+- 换 logo：替换 `assets/大肥鱼.png`
