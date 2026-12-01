@@ -23,6 +23,156 @@ DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-chat"
 
 
+def _inject_style() -> None:
+    st.html(
+        """
+        <style>
+        .st-key-ai_panel {
+          position: relative;
+          isolation: isolate;
+          min-height: calc(100vh - 150px);
+        }
+        .st-key-ai_panel::before {
+          content: "";
+          position: absolute;
+          top: -80px;
+          right: -40px;
+          width: 260px;
+          height: 260px;
+          border-radius: 50%;
+          background: radial-gradient(circle, rgba(91,155,213,.26), rgba(91,155,213,0) 68%);
+          filter: blur(8px);
+          pointer-events: none;
+          z-index: -1;
+        }
+        .st-key-ai_panel h1 {
+          font-weight: 800 !important;
+          letter-spacing: -0.04em;
+          margin-bottom: .35rem !important;
+          background: linear-gradient(115deg, #12302b 8%, #1f4e79 52%, #5b9bd5 100%);
+          -webkit-background-clip: text;
+          background-clip: text;
+          -webkit-text-fill-color: transparent;
+        }
+        .st-key-ai_panel .st-key-ai_model_box,
+        .st-key-ai_panel .st-key-ai_scope_box {
+          background: linear-gradient(135deg, rgba(255,255,255,.68), rgba(255,255,255,.40)) !important;
+          border: 1px solid rgba(255,255,255,.82) !important;
+          border-radius: 20px !important;
+          box-shadow: 0 14px 36px rgba(18,48,43,.07), inset 0 1px 0 rgba(255,255,255,.75);
+          backdrop-filter: blur(18px) saturate(160%);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          overflow: hidden;
+        }
+        .st-key-ai_panel .st-key-ai_model_box summary,
+        .st-key-ai_panel .st-key-ai_scope_box summary {
+          padding: 12px 16px !important;
+          font-weight: 700 !important;
+          color: #1f4e79 !important;
+        }
+        .st-key-ai_panel .st-key-ai_model_box [data-testid="stExpanderDetails"],
+        .st-key-ai_panel .st-key-ai_scope_box [data-testid="stExpanderDetails"] {
+          padding: 0 16px 14px !important;
+        }
+        .st-key-ai_panel [data-testid="stChatMessage"] {
+          background: linear-gradient(135deg, rgba(255,255,255,.70), rgba(255,255,255,.48)) !important;
+          border: 1px solid rgba(255,255,255,.80) !important;
+          border-radius: 20px !important;
+          box-shadow: 0 10px 28px rgba(18,48,43,.06);
+          padding: 12px 16px !important;
+          margin-bottom: 12px !important;
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+        }
+        .st-key-ai_panel [data-testid="stChatMessage"] p {
+          line-height: 1.7 !important;
+          color: #213b3a !important;
+        }
+        .st-key-ai_panel [data-testid="stForm"] {
+          background: linear-gradient(135deg, rgba(255,255,255,.78), rgba(255,255,255,.54)) !important;
+          border: 1px solid rgba(255,255,255,.88) !important;
+          border-radius: 20px !important;
+          padding: 10px 12px !important;
+          box-shadow: 0 16px 38px rgba(18,48,43,.10), inset 0 1px 0 rgba(255,255,255,.8);
+          backdrop-filter: blur(20px) saturate(170%);
+          -webkit-backdrop-filter: blur(20px) saturate(170%);
+        }
+        .st-key-ai_panel [data-testid="stForm"] [data-testid="stTextInputRootElement"] {
+          border-radius: 14px !important;
+          background: rgba(255,255,255,.70) !important;
+          border-color: rgba(31,78,121,.14) !important;
+        }
+        .st-key-ai_panel [data-testid="stForm"] button {
+          border: 0 !important;
+          border-radius: 14px !important;
+          background: linear-gradient(135deg, #2f6fb0, #1f4e79) !important;
+          color: #fff !important;
+          font-weight: 700 !important;
+          box-shadow: 0 8px 20px rgba(31,78,121,.24);
+        }
+        .st-key-ai_panel [data-testid="stForm"] button:hover {
+          background: linear-gradient(135deg, #3b82c4, #245d91) !important;
+          transform: translateY(-1px);
+        }
+        .ai-empty {
+          height: 300px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: relative;
+          margin: 8px 0 2px;
+        }
+        .ai-empty-ring {
+          width: 150px;
+          height: 150px;
+          border-radius: 50%;
+          border: 1px solid rgba(31,78,121,.16);
+          box-shadow:
+            0 0 0 22px rgba(47,111,176,.045),
+            0 0 0 44px rgba(47,111,176,.025);
+          animation: ai-breathe 4.5s ease-in-out infinite;
+        }
+        .ai-empty-core {
+          position: absolute;
+          width: 58px;
+          height: 58px;
+          border-radius: 18px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #fff;
+          font-size: 25px;
+          background: linear-gradient(135deg, #5b9bd5, #1f4e79);
+          box-shadow: 0 16px 34px rgba(31,78,121,.24);
+        }
+        @keyframes ai-breathe {
+          0%, 100% { transform: scale(.92); opacity: .65; }
+          50% { transform: scale(1.04); opacity: 1; }
+        }
+        @media (max-width: 700px) {
+          .ai-empty { height: 220px; }
+          .ai-empty-ring { width: 110px; height: 110px; }
+        }
+        .st-key-ai_panel .st-key-ai_sandbox_clear button {
+          border-radius: 999px !important;
+          border: 1px solid rgba(31,78,121,.14) !important;
+          background: rgba(255,255,255,.50) !important;
+          color: #1f4e79 !important;
+          font-weight: 600 !important;
+          box-shadow: 0 6px 18px rgba(18,48,43,.05);
+        }
+        .st-key-ai_panel .st-key-ai_sandbox_clear button:hover {
+          background: rgba(255,255,255,.82) !important;
+          border-color: rgba(31,78,121,.26) !important;
+        }
+        .st-key-ai_panel [data-testid="stSelectbox"] > div > div {
+          border-radius: 14px !important;
+        }
+        </style>
+        """
+    )
+
+
 def _secret_ai() -> dict:
     try:
         cfg = st.secrets["ai"]
@@ -209,6 +359,12 @@ def _stream_answer(df: pd.DataFrame, station: str, question: str, config: dict) 
 
 
 def render_ai_sandbox() -> None:
+    _inject_style()
+    with st.container(key="ai_panel"):
+        _render_ai_content()
+
+
+def _render_ai_content() -> None:
     st.title("真假大肥鱼", icon="👾")
 
     df = st.session_state.get("df")
@@ -219,7 +375,7 @@ def render_ai_sandbox() -> None:
 
     secret = _secret_ai()
 
-    with st.expander("模型配置", expanded=not bool(secret.get("api_key") or os.getenv("DEEPSEEK_API_KEY"))):
+    with st.expander("模型配置", key="ai_model_box", expanded=not bool(secret.get("api_key") or os.getenv("DEEPSEEK_API_KEY"))):
         st.text_input(
             "API Key",
             type="password",
@@ -240,7 +396,7 @@ def render_ai_sandbox() -> None:
                 key="ai_sandbox_model_input",
             )
 
-    with st.expander("分析范围", expanded=False):
+    with st.expander("分析范围", key="ai_scope_box", expanded=False):
         default_index = 0
         query = _query_station()
         if query and query in names:
@@ -269,6 +425,15 @@ def render_ai_sandbox() -> None:
             st.session_state.ai_sandbox_messages = []
             st.rerun()
 
+    if not _messages():
+        st.html(
+            """
+            <div class="ai-empty">
+              <div class="ai-empty-ring"></div>
+              <div class="ai-empty-core">✦</div>
+            </div>
+            """
+        )
 
     _render_history()
 
