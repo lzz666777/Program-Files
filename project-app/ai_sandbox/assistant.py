@@ -210,7 +210,6 @@ def _stream_answer(df: pd.DataFrame, station: str, question: str, config: dict) 
 
 def render_ai_sandbox() -> None:
     st.title("真假大肥鱼", icon="👾")
-    st.caption("项目数据版 AI 助手：会解释价格、账单、等待和空闲误判率；只读，不写数据库。")
 
     df = st.session_state.get("df")
     if not isinstance(df, pd.DataFrame) or df.empty:
@@ -221,7 +220,6 @@ def render_ai_sandbox() -> None:
     secret = _secret_ai()
 
     with st.expander("模型配置", expanded=not bool(secret.get("api_key") or os.getenv("DEEPSEEK_API_KEY"))):
-        st.caption("优先读取 Streamlit Secrets 的 [ai]；这里填写的 Key 只保存在当前会话。")
         st.text_input(
             "API Key",
             type="password",
@@ -241,7 +239,6 @@ def render_ai_sandbox() -> None:
                 value=secret.get("model", DEFAULT_MODEL),
                 key="ai_sandbox_model_input",
             )
-        st.caption("DeepSeek 示例：https://api.deepseek.com / deepseek-chat。")
 
     with st.expander("分析范围", expanded=False):
         default_index = 0
@@ -254,7 +251,6 @@ def render_ai_sandbox() -> None:
             index=default_index,
             key="ai_sandbox_station",
         )
-        st.caption("选择单个站点后，再问“这个站为什么贵”。")
 
     api_key = _pick_api_key(secret)
     base_url = str(
@@ -267,21 +263,12 @@ def render_ai_sandbox() -> None:
     )
     config = {"api_key": api_key, "base_url": base_url, "model": model}
 
-    top_left, top_right = st.columns([4, 1])
-    with top_left:
-        st.caption("已配置模型，使用流式输出" if api_key else "演示模式：无需 API Key")
+    _, top_right = st.columns([4, 1])
     with top_right:
         if st.button("清空对话", key="ai_sandbox_clear", width="stretch"):
             st.session_state.ai_sandbox_messages = []
             st.rerun()
 
-    if not _messages():
-        with st.chat_message("assistant", avatar=":material/psychology:"):
-            st.markdown(
-                "我是大肥鱼，专盯充电站的价格和车位。\n\n"
-                "你可以问我：**哪个站更便宜、某个站为什么贵、全成本怎么算、空闲误判率怎么看。**\n\n"
-                "我只根据当前站点数据回答；没有的数据会直接说没有。"
-            )
 
     _render_history()
 
