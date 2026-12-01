@@ -17,7 +17,7 @@ import streamlit as st
 from openai import OpenAI
 
 from .context import build_context, station_names
-from .prompts import QUICK_PROMPTS, SYSTEM_PROMPT
+from .prompts import SYSTEM_PROMPT
 
 
 DEFAULT_BASE_URL = "https://api.deepseek.com"
@@ -215,7 +215,7 @@ def _stream_answer(df: pd.DataFrame, station: str, question: str, config: dict) 
 
 
 def render_ai_sandbox() -> None:
-    st.title("真假大肥鱼", icon="👾")
+    st.title("AI助手", icon="👾")
     if ASSET_LOGO.exists():
         st.logo(str(ASSET_LOGO), size="large")
     st.caption("项目数据版 AI 助手：会解释价格、账单、等待和空闲误判率；只读，不写数据库。")
@@ -251,16 +251,7 @@ def render_ai_sandbox() -> None:
             )
         st.caption("DeepSeek 示例：https://api.deepseek.com / deepseek-chat。")
 
-    with st.expander("大肥鱼个性 / 分析范围", expanded=False):
-        identity = st.text_area(
-            "大肥鱼个性",
-            value=st.session_state.get("ai_sandbox_identity", DEFAULT_IDENTITY),
-            key="ai_sandbox_identity_input",
-            height=90,
-        )
-        if identity.strip():
-            st.session_state.ai_sandbox_identity = identity.strip()
-
+    with st.expander("分析范围", expanded=False):
         default_index = 0
         query = _query_station()
         if query and query in names:
@@ -301,13 +292,6 @@ def render_ai_sandbox() -> None:
             )
 
     _render_history()
-
-    st.markdown("**可以这样问：**")
-    quick_cols = st.columns(2)
-    for i, prompt in enumerate(QUICK_PROMPTS[:4]):
-        if quick_cols[i % 2].button(prompt, key=f"ai_sandbox_quick_{i}", width="stretch"):
-            _stream_answer(df, station, prompt, config)
-            st.rerun()
 
     with st.form("ai_sandbox_ask_form", clear_on_submit=True, border=False):
         q_col, send_col = st.columns([5, 1])
