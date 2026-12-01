@@ -733,6 +733,51 @@ REQUIRED = {
     "evidence",
 }
 
+UPLOAD_NUMERIC = [
+    "lng", "lat", "piles",
+    "price_elec", "price_service", "price_parking",
+    "platform_price", "field_price",
+    "occupancy", "queue", "fake_idle", "feedback_count",
+]
+
+
+def validate_upload(df: pd.DataFrame) -> list[str]:
+    missing = REQUIRED - set(df.columns)
+    if missing:
+        return [f"缺少字段：{', '.join(sorted(missing))}"]
+
+    problems: list[str] = []
+
+    for col in ("station_name", "district", "grid_company"):
+        n = int(df[col].isna().sum() + (df[col].astype(str).str.strip() == "").sum())
+        if n:
+            problems.append(f"{col} 有 {n} 行为空")
+
+    blank = []
+    invalid = []
+    for col in UPLOAD_NUMERIC:
+        s = pd.to_numeric(df[col], errors="coerce")
+        if s.isna().any():
+            blank.append(f"{col}（{int(s.isna().sum())}/{len(df)} 行为空或非数字）")
+        elif col in {"occupancy", "fake_idle"} and ((s < 0) | (s > 1)).any():
+            invalid.append(f"{col} 应在 0—1 之间")
+        elif col in {"piles", "feedback_count"} and (s < 0).any():
+            invalid.append(f"{col} 不能为负数")
+        elif col in {"price_elec", "price_service", "price_parking", "platform_price", "field_price", "queue"} and (s < 0).any():
+            invalid.append(f"{col} 不能为负数")
+
+    if blank:
+        problems.append("分析字段缺少有效值：" + "、".join(blank[:8]) + (" 等" if len(blank) > 8 else ""))
+    problems.extend(invalid)
+
+    lng = pd.to_numeric(df["lng"], errors="coerce")
+    lat = pd.to_numeric(df["lat"], errors="coerce")
+    bad_geo = int(((lng < 72) | (lng > 138) | (lat < 3) | (lat > 54)).sum())
+    if bad_geo:
+        problems.append(f"有 {bad_geo} 行经纬度不在中国范围内")
+
+    return problems
+
 
 @st.cache_data(show_spinner=False)
 def load_data(path: Path) -> pd.DataFrame:
@@ -2286,18 +2331,23 @@ def main() -> None:
         type=["csv"],
         help="不传就用 20 个长沙示例站点；字段见 README。",
     )
+    used_upload = False
     if uploaded is not None:
         try:
             candidate = pd.read_csv(uploaded)
         except Exception as exc:
             st.sidebar.error(f"读取失败：{exc}")
             candidate = load_data(DATA_PATH)
-        missing = REQUIRED - set(candidate.columns)
-        if missing:
-            st.sidebar.error(f"缺少字段：{', '.join(sorted(missing))}")
-            candidate = load_data(DATA_PATH)
         else:
-            candidate = prepare_data(candidate)
+            problems = validate_upload(candidate)
+            if problems:
+                for problem in problems:
+                    st.sidebar.error(problem)
+                st.sidebar.warning("当前已回退到示例数据，页面可以继续使用。")
+                candidate = load_data(DATA_PATH)
+            else:
+                candidate = prepare_data(candidate)
+                used_upload = True
     else:
         candidate = load_data(DATA_PATH)
 
@@ -2310,9 +2360,9 @@ def main() -> None:
         components.html(make_map(map_data), height=1000, scrolling=False)
 
     st.sidebar.caption(
-        f"当前：{len(candidate)} 个站点 · 示例数据"
-        if uploaded is None
-        else f"当前：{len(candidate)} 个站点 · 已上传"
+        f"当前：{len(candidate)} 个站点 · 已上传"
+        if used_upload
+        else f"当前：{len(candidate)} 个站点 · 示例数据"
     )
     st.sidebar.markdown("---")
 
