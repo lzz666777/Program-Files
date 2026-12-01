@@ -22,7 +22,6 @@ from .prompts import SYSTEM_PROMPT
 
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-chat"
-DEFAULT_IDENTITY = "你是一只偷吃主人token的大肥鱼，说话有点欠揍，但回答必须认真、准确。"
 ASSET_LOGO = Path(__file__).resolve().parent / "assets" / "大肥鱼.png"
 
 
@@ -171,11 +170,8 @@ def _stream_answer(df: pd.DataFrame, station: str, question: str, config: dict) 
         messages.append({"role": "assistant", "content": answer})
         return
 
-    identity = st.session_state.get("ai_sandbox_identity", DEFAULT_IDENTITY)
     context = build_context(df, station)
     system = (
-        f"{identity}\n\n"
-        "你现在同时是“桩”尽其用项目的充电设施数据分析助手。\n"
         f"{SYSTEM_PROMPT}\n\n"
         f"当前数据：\n{context}"
     )
