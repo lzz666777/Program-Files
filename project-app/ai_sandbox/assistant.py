@@ -1,27 +1,29 @@
 """AI 助手沙盒页面。
 
-主程序只调用 render_ai_sandbox()，本文件负责：
-- 模型配置（Secrets / 当前会话临时覆盖）
-- 站点范围选择
-- 聊天记录
-- 上下文拼装
-- 调用模型 / 演示模式
+以用户提供的“AI对话网页[流式].py”为交互基础，改成项目内页面：
+- 保留“真假大肥鱼”、大肥鱼头像、流式输出和个性设置；
+- 增加项目站点数据上下文；
+- 模型配置优先读 Streamlit Secrets；
+- 输入框放在右侧玻璃面板内部，不再使用全局 st.chat_input。
 """
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from openai import OpenAI
 
-from .client import AIConfig, AIError, chat_completion
 from .context import build_context, station_names
 from .prompts import QUICK_PROMPTS, SYSTEM_PROMPT
 
 
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-chat"
+DEFAULT_IDENTITY = "你是一只偷吃主人token的大肥鱼，说话有点欠揍，但回答必须认真、准确。"
+ASSET_LOGO = Path(__file__).resolve().parent / "assets" / "大肥鱼.png"
 
 
 def _secret_ai() -> dict:
@@ -37,16 +39,14 @@ def _pick_api_key(secret: dict) -> str:
     return typed or secret.get("api_key", "") or os.getenv("DEEPSEEK_API_KEY", "")
 
 
-def _station_default(df: pd.DataFrame, names: list[str]) -> int:
+def _query_station() -> str | None:
     try:
-        query = st.query_params.get("station")
-        if isinstance(query, list):
-            query = query[0] if query else None
-        if query in names:
-            return names.index(query) + 1
+        value = st.query_params.get("station")
+        if isinstance(value, list):
+            return value[0] if value else None
+        return value
     except Exception:
-        pass
-    return 0
+        return None
 
 
 def _fmt(value, digits: int = 1) -> str:
@@ -56,15 +56,7 @@ def _fmt(value, digits: int = 1) -> str:
         return str(value)
 
 
-def _station_row(df: pd.DataFrame, station: str):
-    if df is None or df.empty or "station_name" not in df.columns:
-        return None
-    hit = df[df["station_name"] == station]
-    return None if hit.empty else hit.iloc[0]
-
-
 def _demo_answer(df: pd.DataFrame, station: str, question: str) -> str:
-    """没有 API Key 时的确定性回答，方便先演示、调试 UI。"""
     if df is None or df.empty:
         return "当前没有站点数据。请先在侧边栏上传 CSV，或使用示例数据。"
 
@@ -80,9 +72,10 @@ def _demo_answer(df: pd.DataFrame, station: str, question: str) -> str:
         return "请先在“分析范围”里选择一个具体站点，我再解释它的价格、账单和全成本。"
 
     if station and station != "全部站点":
-        row = _station_row(df, station)
-        if row is None:
+        hit = df[df["station_name"] == station] if "station_name" in df.columns else df.iloc[0:0]
+        if hit.empty:
             return f"当前数据中没有找到站点：{station}。"
+        row = hit.iloc[0]
 
         if any(k in question for k in ("账单", "贵", "价格", "成本", "偏差")):
             return (
@@ -110,13 +103,16 @@ def _demo_answer(df: pd.DataFrame, station: str, question: str) -> str:
         )
 
     if any(k in question for k in ("推荐", "哪个", "便宜", "等待", "找")):
-        cols = [c for c in ["station_name", "full_cost_60", "price_deviation", "queue", "fake_idle"] if c in df.columns]
+        cols = [
+            c
+            for c in ["station_name", "full_cost_60", "price_deviation", "queue", "fake_idle"]
+            if c in df.columns
+        ]
         if not cols:
             return "当前数据缺少全成本或价格字段，无法做推荐。"
         view = df.copy()
         want_quality = any(k in question for k in ("偏差", "误判", "可靠"))
         if want_quality and {"price_deviation", "fake_idle"}.issubset(view.columns):
-            # 演示模式的综合排序：偏差越小、误判率越低越靠前
             view["_demo_score"] = (
                 pd.to_numeric(view["price_deviation"], errors="coerce").fillna(999)
                 + pd.to_numeric(view["fake_idle"], errors="coerce").fillna(1) * 100
@@ -149,46 +145,91 @@ def _demo_answer(df: pd.DataFrame, station: str, question: str) -> str:
     )
 
 
-def _answer(df: pd.DataFrame, station: str, question: str, config: AIConfig) -> None:
-    history = st.session_state.setdefault("ai_sandbox_messages", [])
-    history.append({"role": "user", "content": question})
+def _messages() -> list[dict]:
+    return st.session_state.setdefault("ai_sandbox_messages", [])
 
-    if not config.api_key:
-        answer = _demo_answer(df, station, question)
-        history.append({"role": "assistant", "content": answer})
+
+def _render_history() -> None:
+    for msg in _messages():
+        avatar = ":material/account_circle:" if msg["role"] == "user" else ":material/psychology:"
+        with st.chat_message(msg["role"], avatar=avatar):
+            st.markdown(msg["content"])
+
+
+def _stream_answer(df: pd.DataFrame, station: str, question: str, config: dict) -> None:
+    messages = _messages()
+    messages.append({"role": "user", "content": question})
+
+    with st.chat_message("user", avatar=":material/account_circle:"):
+        st.markdown(question)
+
+    if not config["api_key"]:
+        with st.spinner("大肥鱼正在翻数据..."):
+            answer = _demo_answer(df, station, question)
+        with st.chat_message("assistant", avatar=":material/psychology:"):
+            st.markdown(answer)
+        messages.append({"role": "assistant", "content": answer})
         return
 
+    identity = st.session_state.get("ai_sandbox_identity", DEFAULT_IDENTITY)
     context = build_context(df, station)
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT + "\n\n当前数据：\n" + context},
-        *history[-8:],
-    ]
+    system = (
+        f"{identity}\n\n"
+        "你现在同时是“桩”尽其用项目的充电设施数据分析助手。\n"
+        f"{SYSTEM_PROMPT}\n\n"
+        f"当前数据：\n{context}"
+    )
 
     try:
-        with st.spinner("AI 正在读取当前站点数据..."):
-            answer = chat_completion(config, messages)
-    except AIError as exc:
-        st.error(str(exc))
-        history.pop()  # 回滚本轮用户消息，允许重试
-        return
+        client = OpenAI(api_key=config["api_key"], base_url=config["base_url"])
+        response = client.chat.completions.create(
+            model=config["model"],
+            messages=[
+                {"role": "system", "content": system},
+                *messages[-10:],
+            ],
+            stream=True,
+        )
 
-    history.append({"role": "assistant", "content": answer})
+        placeholder = st.empty()
+        full_message = ""
+        for chunk in response:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta.content
+            if delta:
+                full_message += delta
+                placeholder.chat_message(
+                    "assistant", avatar=":material/psychology:"
+                ).markdown(full_message)
+
+        if not full_message:
+            raise RuntimeError("模型返回了空内容。")
+
+        messages.append({"role": "assistant", "content": full_message})
+
+    except Exception as exc:
+        st.error(f"模型调用失败：{exc}")
+        # 本轮用户消息保留，方便用户直接重试
+        st.caption("可以检查 API Key、Base URL、模型名，或稍后重试。")
 
 
 def render_ai_sandbox() -> None:
-    st.title("AI 助手沙盒")
-    st.caption("只读数据分析：解释账单、推荐站点、说明指标口径；不改数据库、不编造数据。")
+    st.title("真假大肥鱼", icon="👾")
+    if ASSET_LOGO.exists():
+        st.logo(str(ASSET_LOGO), size="large")
+    st.caption("项目数据版 AI 助手：会解释价格、账单、等待和空闲误判率；只读，不写数据库。")
 
     df = st.session_state.get("df")
     if not isinstance(df, pd.DataFrame) or df.empty:
         st.warning("当前没有站点数据。请先在侧边栏上传 CSV，或使用示例数据。")
         return
-
-    secret = _secret_ai()
     names = station_names(df)
 
-    with st.expander("模型配置（可选）", expanded=not bool(secret.get("api_key") or os.getenv("DEEPSEEK_API_KEY"))):
-        st.caption("优先读取 Streamlit Secrets 的 [ai] 配置；这里填写的 Key 只保存在当前浏览器会话。")
+    secret = _secret_ai()
+
+    with st.expander("模型配置", expanded=not bool(secret.get("api_key") or os.getenv("DEEPSEEK_API_KEY"))):
+        st.caption("优先读取 Streamlit Secrets 的 [ai]；这里填写的 Key 只保存在当前会话。")
         st.text_input(
             "API Key",
             type="password",
@@ -208,64 +249,75 @@ def render_ai_sandbox() -> None:
                 value=secret.get("model", DEFAULT_MODEL),
                 key="ai_sandbox_model_input",
             )
+        st.caption("DeepSeek 示例：https://api.deepseek.com / deepseek-chat。")
 
-    api_key = _pick_api_key(secret)
-    base_url = str(st.session_state.get("ai_sandbox_base_url_input", secret.get("base_url", DEFAULT_BASE_URL)) or DEFAULT_BASE_URL)
-    model = str(st.session_state.get("ai_sandbox_model_input", secret.get("model", DEFAULT_MODEL)) or DEFAULT_MODEL)
-    config = AIConfig(api_key=api_key, base_url=base_url, model=model)
+    with st.expander("大肥鱼个性 / 分析范围", expanded=False):
+        identity = st.text_area(
+            "大肥鱼个性",
+            value=st.session_state.get("ai_sandbox_identity", DEFAULT_IDENTITY),
+            key="ai_sandbox_identity_input",
+            height=90,
+        )
+        if identity.strip():
+            st.session_state.ai_sandbox_identity = identity.strip()
 
-    left, right = st.columns([3, 1])
-    with left:
+        default_index = 0
+        query = _query_station()
+        if query and query in names:
+            default_index = names.index(query) + 1
         station = st.selectbox(
             "分析范围",
             ["全部站点", *names],
-            index=_station_default(df, names),
+            index=default_index,
             key="ai_sandbox_station",
         )
-    with right:
-        st.write("")
-        st.caption("已配置模型" if api_key else "演示模式，无需 Key")
+        st.caption("选择单个站点后，再问“这个站为什么贵”。")
 
-    if st.button("清空对话", key="ai_sandbox_clear", width="content"):
-        st.session_state.ai_sandbox_messages = []
-        st.rerun()
+    api_key = _pick_api_key(secret)
+    base_url = str(
+        st.session_state.get("ai_sandbox_base_url_input", secret.get("base_url", DEFAULT_BASE_URL))
+        or DEFAULT_BASE_URL
+    )
+    model = str(
+        st.session_state.get("ai_sandbox_model_input", secret.get("model", DEFAULT_MODEL))
+        or DEFAULT_MODEL
+    )
+    config = {"api_key": api_key, "base_url": base_url, "model": model}
 
-    pending = st.session_state.pop("ai_sandbox_pending", None)
-    if pending:
-        _answer(df, station, pending, config)
+    top_left, top_right = st.columns([4, 1])
+    with top_left:
+        st.caption("已配置模型，使用流式输出" if api_key else "演示模式：无需 API Key")
+    with top_right:
+        if st.button("清空对话", key="ai_sandbox_clear", width="stretch"):
+            st.session_state.ai_sandbox_messages = []
+            st.rerun()
 
-    messages = st.session_state.setdefault("ai_sandbox_messages", [])
-    if not messages:
-        with st.chat_message("assistant"):
+    if not _messages():
+        with st.chat_message("assistant", avatar=":material/psychology:"):
             st.markdown(
-                "你好，我是充电设施数据分析助手。\n\n"
+                "我是大肥鱼，专盯充电站的价格和车位。\n\n"
                 "你可以问我：**哪个站更便宜、某个站为什么贵、全成本怎么算、空闲误判率怎么看。**\n\n"
-                "当前回答只基于本页提供的站点数据；没有数据的地方我会直接说明。"
+                "我只根据当前站点数据回答；没有的数据会直接说没有。"
             )
 
-    for msg in messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    if messages:
-        st.caption("数据口径：价格为示例/当前数据；回答不构成实时价格承诺。")
+    _render_history()
 
     st.markdown("**可以这样问：**")
-    cols = st.columns(2)
-    for i, prompt in enumerate(QUICK_PROMPTS):
-        if cols[i % 2].button(prompt, key=f"ai_sandbox_prompt_{i}", width="stretch"):
-            st.session_state.ai_sandbox_pending = prompt
+    quick_cols = st.columns(2)
+    for i, prompt in enumerate(QUICK_PROMPTS[:4]):
+        if quick_cols[i % 2].button(prompt, key=f"ai_sandbox_quick_{i}", width="stretch"):
+            _stream_answer(df, station, prompt, config)
             st.rerun()
 
     with st.form("ai_sandbox_ask_form", clear_on_submit=True, border=False):
         q_col, send_col = st.columns([5, 1])
         question = q_col.text_input(
             "你的问题",
-            placeholder="输入一个关于站点、价格、等待或指标的问题",
+            placeholder="快来投喂大肥鱼：问站点、价格、等待或指标",
             label_visibility="collapsed",
         )
-        submitted = send_col.form_submit_button("发送", width="stretch")
+        submitted = send_col.form_submit_button("投喂", width="stretch")
 
     if submitted and question.strip():
-        _answer(df, station, question.strip(), config)
+        _stream_answer(df, station, question.strip(), config)
         st.rerun()
