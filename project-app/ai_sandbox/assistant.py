@@ -215,7 +215,7 @@ def _stream_answer(df: pd.DataFrame, station: str, question: str, config: dict) 
 
 
 def render_ai_sandbox() -> None:
-    st.title("AI助手", icon="👾")
+    st.title("真假大肥鱼", icon="👾")
     if ASSET_LOGO.exists():
         st.logo(str(ASSET_LOGO), size="large")
     st.caption("项目数据版 AI 助手：会解释价格、账单、等待和空闲误判率；只读，不写数据库。")
